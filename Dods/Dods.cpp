@@ -1,4 +1,6 @@
 ﻿#include <iostream>
+#include <limits>
+#include <string>
 #include <vector>
 #include <windows.h>
 using namespace std;
@@ -8,6 +10,8 @@ vector<int> Dx = { 1, 0, -1, 0 };
 vector<int> Dy = { 0, 1, 0, -1 };
 vector<vector<int>> GameArea(matrix, vector<int>(matrix, 0));
 vector<vector<bool>> Data(matrix, vector<bool>(matrix, true));
+// Точки, за які вже нараховано очки (щоб не рахувати їх повторно).
+vector<vector<bool>> Captured(matrix, vector<bool>(matrix, false));
 vector<vector<int>> CordDots;
 int EnemyPlayer = 2;
 int Player = 1;
@@ -31,6 +35,24 @@ void FillTrue(vector<vector<bool>>& Data) {
 //Очищення консолі
 void clearConsole() {
     system("cls");
+}
+
+// Зчитує ціле число. Раніше нечисловий ввід лишав cin у стані помилки,
+// і Step викликав сам себе нескінченно, аж до переповнення стеку.
+int ReadInt(const string& prompt) {
+    int value;
+    while (true) {
+        cout << prompt;
+        if (cin >> value) {
+            return value;
+        }
+        if (cin.eof()) {
+            exit(0);
+        }
+        cin.clear();
+        cin.ignore((numeric_limits<streamsize>::max)(), '\n');
+        cout << "Please enter a number." << endl;
+    }
 }
 // Перевіра чи точка оточена з 4 сторін
 bool IsRomb(int x, int y, const vector<vector<int>>& GameArea, int Player) {
@@ -143,21 +165,17 @@ int CountTwosInsideFigure(int x, int y, vector<vector<bool>>& Data, const vector
     return count;
 }
 
-// Ставимо точку
+// Ставимо точку (цикл замість рекурсії при неправильному ході)
 void Step(vector<vector<int>>& GameArea, int Player) {
-    int x, y;
-    cout << "(" << Player << ") Enter your X coordinate: ";
-    cin >> x;
-    PlX = x;
-    cout << "(" << Player << ") Enter your Y coordinate: ";
-    cin >> y;
-    PlY = y;
-    if (isValid(PlX, PlY, matrix) && GameArea[PlX][PlY] == 0) {
-        GameArea[PlX][PlY] = Player;
-    }
-    else {
+    const string who = "(" + to_string(Player) + ") ";
+    while (true) {
+        PlX = ReadInt(who + "Enter your X coordinate: ");
+        PlY = ReadInt(who + "Enter your Y coordinate: ");
+        if (isValid(PlX, PlY, matrix) && GameArea[PlX][PlY] == 0) {
+            GameArea[PlX][PlY] = Player;
+            return;
+        }
         cout << "Invalid move. Please try again." << endl;
-        Step(GameArea, Player);
     }
 }
 
@@ -181,6 +199,7 @@ vector<vector<int>> Serch(int x, int y, int EnemyPlayer) {
 void DisplayGameArea(const vector<vector<int>> GameArea) {
     cout << "(1)Score:  " << ScoreFPl << endl;
     cout << "(2)Score:  " << ScoreSPl << endl;
+    cout << "(hold F3 while finishing a round to return to the menu)" << endl;
     cout << "    ";
     for (int i = 0; i < matrix; i++) {
         cout << "x ";
@@ -208,22 +227,29 @@ void DisplayGameArea(const vector<vector<int>> GameArea) {
 }
 
 int GameCore(int x, int y) {
+    // Уже захоплена точка не дає очок удруге (раніше кожен наступний хід
+    // поруч з оточеною точкою знову додавав очки).
+    if (Captured[x][y]) {
+        return 0;
+    }
+
+    int points = 0;
     if (IsRomb(x, y, GameArea, Player)) {
-        return 1;
+        points = 1;
     }
     else if (IsValidFigureSmall(x, y, GameArea, Player, EnemyPlayer)) {
-        return 2;
+        points = 2;
     }
     else if (IsValidFigureBig(x, y, Data, GameArea, Player)) {
         FillTrue(Data);
-        return CountTwosInsideFigure(x, y, Data, GameArea, Player, EnemyPlayer);
+        points = CountTwosInsideFigure(x, y, Data, GameArea, Player, EnemyPlayer);
     }
-    
-    else  
     FillTrue(Data);
-    return 0; 
 
-
+    if (points > 0) {
+        Captured[x][y] = true;
+    }
+    return points;
 }
 
 void  StepGame(int &Player, int &EnemyPlayer) {
@@ -258,15 +284,36 @@ void  StepGame(int &Player, int &EnemyPlayer) {
 
 }
 
+// Нова гра починається з чистого поля і нульового рахунку
+void ResetGame() {
+    for (int i = 0; i < matrix; i++) {
+        for (int j = 0; j < matrix; j++) {
+            GameArea[i][j] = 0;
+            Captured[i][j] = false;
+        }
+    }
+    FillTrue(Data);
+    ScoreFPl = 0;
+    ScoreSPl = 0;
+    Player = 1;
+    EnemyPlayer = 2;
+}
+
 void Menu() {
-    int choice;
-    do {
+    while (true) {
         cout << "              Dots Game\n";
         cout << "1. Start\n";
-        cout << "Enter your choice: ";
-        cin >> choice;
-        if (choice == 1) StepGame(Player, EnemyPlayer);
-    } while (choice != 0);
+        cout << "0. Exit\n";
+        int choice = ReadInt("Enter your choice: ");
+        if (choice == 0) {
+            return;
+        }
+        if (choice == 1) {
+            ResetGame();
+            StepGame(Player, EnemyPlayer);
+            clearConsole();
+        }
+    }
 }
 
 int main() {
